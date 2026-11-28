@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": 41,
+      "email": "daria@example.com",
+      "title": "Письмо себе в 2027 год",
+      "open_at": "2026-12-01T09:00:00Z"
+    },
+    {
+      "id": 42,
+      "email": "mihai@example.com",
+      "title": "Фотографии из Кишинёва",
+      "open_at": "2026-12-03T18:30:00Z"
+    },
+    {
+      "id": 43,
+      "email": "irina@example.com",
+      "title": "Планы на лето",
+      "open_at": "2026-12-05T07:15:00Z"
+    }
+  ]
+}
