@@ -240,13 +240,13 @@ SES присылает события `Bounce` и `Complaint` в configuration s
 ## 4. Стоимость и уборка
 
 После практики удалены: инстанс `ind-ses-runner`, роль `ind-ses-role`, политика
-`ind-ses-send` (все семь версий), профиль `ind-ses-profile`, configuration set
+`ind-ses-send` (со всеми версиями), профиль `ind-ses-profile`, configuration set
 `ind-timecapsule-ses`, подписка и тема `ind-ses-events`, очередь `ind-ses-events-q`,
 identity отправителя. Проверено командами `list-email-identities`,
 `list-configuration-sets`, `list-topics`, `get-queue-url` — везде пусто.
 
 Отдельно проверено через Resource Groups Tagging API, что ресурсов с тегом
-`Lab=individual` не осталось: через час после удаления в списке ещё виден
+`Lab=individual` не осталось. Сразу после удаления в списке ещё виден
 терминированный инстанс — это нормально, AWS убирает его из выдачи сам.
 
 Billing and Cost Management за 28–29 ноября: **$0,00** — вся практика уложилась
