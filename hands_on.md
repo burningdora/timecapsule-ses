@@ -145,9 +145,16 @@ aws sesv2 create-configuration-set-event-destination \
 Политика разрешает отправку **только** с подтверждённого адреса и чтение своей квоты.
 Ключей доступа нет: скрипт работает под ролью инстанса.
 
+В политике два ресурса: identity отправителя **и** configuration set. Это не
+перестраховка: если отправить письмо с `ConfigurationSetName`, SES проверяет
+право `ses:SendEmail` на оба ARN. Пока в политике был только ARN identity,
+SES возвращал `AccessDeniedException`, и сообщение выглядело как нехватка прав
+на отправку, хотя причина была в configuration set.
+
 ```bash
 sed -e "s|<ACCOUNT_ID>|$ACCOUNT|g" -e "s|<SENDER>|$SENDER|g" \
-  iam/ind-ses-send.json > /tmp/ind-ses-send.json
+    -e "s|<CONFIG_SET>|ind-timecapsule-ses|g" \
+    iam/ind-ses-send.json > /tmp/ind-ses-send.json
 
 export POLICY_ARN=$(aws iam create-policy --policy-name ind-ses-send \
   --policy-document file:///tmp/ind-ses-send.json \
@@ -245,8 +252,13 @@ python3 ses_notify.py
 python3 ses_notify.py --break unverified
 ```
 
-Ожидается `MessageRejected (HTTP 400): Email address is not verified...` — в sandbox
-получатель тоже должен быть подтверждён.
+Ожидается `AccessDeniedException (HTTP 403)` — но не потому, что «получатель
+не подтверждён»: политика роли разрешает `ses:SendEmail` только на ARN своей
+identity, поэтому запрос на чужой адрес отклоняется IAM ещё до проверок SES.
+
+Если расширить `Resource` до `identity/*`, ошибка станет другой:
+`MessageRejected (HTTP 400): Email address is not verified` — это уже проверка
+sandbox. Полезно увидеть обе: они выглядят похоже, но приходят с разных уровней.
 
 ### 5.2 Нехватка прав
 
@@ -267,7 +279,11 @@ aws iam create-policy-version --policy-arn "$POLICY_ARN" \
 python3 ses_notify.py --break noperm
 ```
 
-Ожидается `AccessDenied ... not authorized to perform: ses:SendEmail`.
+Ожидается `AccessDeniedException (HTTP 403) ... not authorized to perform
+'ses:SendEmail' on resource '...:identity/...'`. Полезно заодно выполнить
+`python3 ses_notify.py --break quota`: `GetSendQuota` в этой же политике
+остаётся разрешённым и продолжает работать. Значит, права проверяются
+по каждому действию отдельно, а не «всё или ничего» на роль.
 
 Вернуть права:
 
@@ -283,7 +299,12 @@ python3 ses_notify.py --break toolarge
 ```
 
 Скрипт собирает письмо на 12 МБ и отправляет его через **SES v1 API**. Лимит v1 —
-10 МБ после base64, поэтому ожидается `MessageTooLarge (HTTP 400)`.
+10 МБ, причём считается размер **после base64**, поэтому 12 МБ «сырых» данных
+превращаются в 16 998 425 байт. Ожидается:
+
+```
+InvalidParameterValue (HTTP 400): Message length is more than 10485760 bytes long: '16998425'
+```
 
 Важная деталь: у **SES v2 API** лимит уже 40 МБ, и там бы это письмо прошло.
 Ограничение зависит от версии API, а не только от сервиса.
@@ -303,7 +324,9 @@ aws sqs receive-message --queue-url "$QUEUE_URL" --max-number-of-messages 10 \
   --wait-time-seconds 10 --query 'Messages[].Body' --output text
 ```
 
-В теле будет JSON с `"eventType": "Bounce"` и `"bounceType": "Permanent"`.
+В теле будет JSON с `"eventType": "Bounce"`, `"bounceType": "Permanent"`,
+`"bounceSubType": "General"` и диагностикой `550 5.1.1 user unknown`.
+Для жалобы — `"eventType": "Complaint"` и `"complaintFeedbackType": "abuse"`.
 
 ### 5.5 Квота песочницы
 
@@ -323,11 +346,12 @@ python3 ses_notify.py --break quota
 1. `aws sesv2 get-email-identity` показывает `"verified": true`.
 2. `python3 ses_notify.py` печатает `Итого: 3 из 3`, а в ящике лежат три письма
    с разными заголовками капсул.
-3. `--break unverified` и `--break toolarge` возвращают ошибки `MessageRejected`
-   и `MessageTooLarge`, а не отправляют письмо.
-4. `--break noperm` возвращает `AccessDenied`, а после возврата политики отправка
-   снова работает.
-5. `--break bounce` даёт событие `Bounce` в очереди `ind-ses-events-q`.
+3. `--break unverified` возвращает `AccessDeniedException`, а `--break toolarge` —
+   `InvalidParameterValue` с числом `10485760`; письма при этом не отправляются.
+4. `--break noperm` возвращает `AccessDenied`, `--break quota` в том же состоянии
+   продолжает показывать квоту, а после возврата политики отправка снова работает.
+5. `--break bounce` даёт событие `Bounce` в очереди `ind-ses-events-q`,
+   `--break complaint` — событие `Complaint`.
 6. `--break quota` показывает 200 писем в сутки и 1 письмо в секунду.
 
 ---
@@ -378,9 +402,9 @@ aws sns list-topics --query 'Topics[].TopicArn'
 
 | Симптом | Причина | Что делать |
 |---|---|---|
-| `AccessDenied` при отправке | политика не привязана к роли или в ней нет действия | проверить `aws iam list-attached-role-policies` и версию политики |
+| `AccessDenied` при отправке | политика не привязана к роли, в ней нет действия или нет ARN configuration set | проверить `aws iam list-attached-role-policies`, версию политики и оба значения в `Resource` |
 | `MessageRejected: not verified` | получатель не подтверждён, аккаунт в sandbox | подтвердить адрес или отправить на `success@simulator.amazonses.com` |
 | События не приходят в SQS | в политике темы нет `ses.amazonaws.com` | переписать политику темы (шаг 2) |
-| `MessageTooLarge` не воспроизводится | используется v2 API с лимитом 40 МБ | отправлять через v1 `SendRawEmail` |
+| `InvalidParameterValue` про длину | письмо больше 10 МБ после base64 | уменьшить вложение или отправлять через v2 API (40 МБ) |
 | `ssm start-session` не подключается | на роли нет `AmazonSSMManagedInstanceCore` или нет плагина | привязать политику, установить плагин |
 | Ресурс не удаляется | сначала нужно удалить зависимость | порядок из раздела «Удаление ресурсов» |

@@ -152,6 +152,7 @@ python ses_notify.py --break unverified # неподтверждённый по�
 python ses_notify.py --break noperm     # нет права ses:SendEmail
 python ses_notify.py --break toolarge   # письмо больше 10 МБ
 python ses_notify.py --break bounce     # событие Bounce через симулятор
+python ses_notify.py --break complaint  # событие Complaint через симулятор
 python ses_notify.py --break quota      # квоты sandbox
 ```
 
@@ -159,13 +160,43 @@ python ses_notify.py --break quota      # квоты sandbox
 
 | Проверка | Что сделали | Что получилось | Вывод |
 |---|---|---|---|
-| Неподтверждённый получатель | отправили на `nobody@example.com` | `MessageRejected (HTTP 400)` | sandbox проверяет получателя, а не только отправителя |
-| Нет права на отправку | убрали `ses:SendEmail` из политики | `AccessDenied` | права проверяются на каждом вызове, кэша нет |
-| Письмо больше лимита | 12 МБ через SES v1 API | `MessageTooLarge (HTTP 400)` | лимит 10 МБ относится к v1; в v2 — 40 МБ |
-| Отбой | письмо на `bounce@simulator.amazonses.com` | событие `Bounce` в SQS | SES сам сообщает об отбое, если настроен configuration set |
-| Квота | `GetSendQuota` | 200 писем/сутки, 1 письмо/сек | это ограничение sandbox, а не сервиса |
+| Неподтверждённый получатель | отправили на `nobody@example.com` | `AccessDeniedException (HTTP 403)` | политика роли разрешает отправку только на свою identity, поэтому до проверки sandbox дело не доходит |
+| Нет права на отправку | убрали `ses:SendEmail` из политики роли | `AccessDeniedException (HTTP 403)`, при этом `GetSendQuota` продолжает работать | права проверяются на каждом вызове и по каждому действию отдельно |
+| Письмо больше лимита | 12 МБ через SES v1 API | `InvalidParameterValue (HTTP 400): Message length is more than 10485760 bytes long: '16998425'` | лимит 10 МБ считается по письму после base64, поэтому 12 МБ «сырых» данных превращаются в 16,99 МБ |
+| Отбой | письмо на `bounce@simulator.amazonses.com` | событие `Bounce`: `Permanent / General`, `5.1.1`, `550 user unknown` | SES сам присылает отбой, если включён configuration set |
+| Жалоба | письмо на `complaint@simulator.amazonses.com` | событие `Complaint`: `complaintFeedbackType = abuse` | жалоба видна в той же очереди, что и доставка |
+| Квота | `GetSendQuota` | 200 писем / 24 ч, 1 письмо/сек | это ограничение sandbox, а не самого сервиса |
 
-Скриншоты: `img/` — письмо в ящике, консоль SES, три ошибки, событие в очереди.
+Отдельная находка: `ses:SendEmail` с параметром `ConfigurationSetName` требует
+разрешения **и на ARN configuration set**, а не только на identity. Пока в политике
+был один ARN identity, SES отвечал `AccessDeniedException` — сообщение об ошибке
+выглядит так же, как при нехватке прав на отправку, хотя причина в другом ресурсе.
+Поэтому в `iam/ind-ses-send.json` в `Resource` перечислены оба ARN.
+
+### 2.2 Скриншоты
+
+| Файл | Что на нём |
+|---|---|
+| `img/ses-architecture.png` | схема: приложение → SES → configuration set → SNS → SQS |
+| `img/term-main.png` | сухой прогон, отправка 3 из 3, квота sandbox |
+| `img/term-breaks.png` | четыре проверки: получатель, размер, отбой, жалоба |
+| `img/term-noperm.png` | отправка без права `ses:SendEmail` и работа `GetSendQuota` |
+| `img/term-sqs.png` | события `Send`, `Delivery`, `Bounce`, `Complaint` из очереди |
+| `img/mail-list.png` | письма во «Входящих» тестового ящика |
+| `img/mail-letter.png` | само письмо TimeCapsule |
+
+Скриншоты сняты с реальных прогонов на инстансе `ind-ses-runner` (сессия SSM);
+номер аккаунта в выводе заменён на `<acct>`.
+
+![Схема](img/ses-architecture.png)
+
+![Отправка](img/term-main.png)
+
+![Проверки](img/term-breaks.png)
+
+![События в очереди](img/term-sqs.png)
+
+![Письмо в ящике](img/mail-letter.png)
 
 ---
 
