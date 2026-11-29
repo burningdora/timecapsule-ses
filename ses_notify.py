@@ -24,8 +24,10 @@
     python ses_notify.py --dry-run
     python ses_notify.py
     python ses_notify.py --break unverified
+    python ses_notify.py --break noperm
     python ses_notify.py --break toolarge
     python ses_notify.py --break bounce
+    python ses_notify.py --break complaint
     python ses_notify.py --break quota
 """
 
@@ -232,7 +234,7 @@ def send_simple(client, capsule, to):
 
 
 def send_oversize(client_v1):
-    """Письмо на 12 МБ через SES v1 API: лимит 10 МБ, ожидаем MessageTooLarge."""
+    """Письмо на 12 МБ через SES v1 API: лимит 10 МБ после base64."""
     from email.message import EmailMessage
 
     msg = EmailMessage()

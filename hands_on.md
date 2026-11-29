@@ -198,13 +198,16 @@ aws ec2 wait instance-running --instance-ids "$INSTANCE"
 aws ssm start-session --target "$INSTANCE"
 ```
 
-Дальше команды выполняются **в сессии на инстансе**:
+Дальше команды выполняются **в сессии на инстансе** (виртуальное окружение
+активируется один раз и остаётся активным в этой сессии):
 
 ```bash
 sudo dnf install -y git python3-pip
 git clone https://github.com/burningdora/timecapsule-ses.git
 cd timecapsule-ses
-pip3 install --user boto3
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -q -r requirements.txt
 
 export SES_REGION=eu-central-1
 export SES_SENDER="replace-me@example.com"
