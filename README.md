@@ -20,6 +20,7 @@
 * Вид деятельности: разработка веб-приложений (учебный проект)
 * Репозиторий: <https://github.com/burningdora/timecapsule-ses>
 * Практика: [hands_on.md](hands_on.md)
+* Презентация: [timecapsule-ses-slides.pdf](timecapsule-ses-slides.pdf)
 
 ---
 
@@ -223,10 +224,18 @@ python ses_notify.py --break quota      # квоты sandbox
 ## 4. Стоимость и уборка
 
 После практики удалены: инстанс `ind-ses-runner`, роль `ind-ses-role`, политика
-`ind-ses-send`, профиль `ind-ses-profile`, configuration set `ind-timecapsule-ses`,
-тема `ind-ses-events`, очередь `ind-ses-events-q`, identity отправителя. Проверено
-командами `list-email-identities`, `list-configuration-sets`, `list-topics`.
-Расходы за следующий день проверены в Billing and Cost Management.
+`ind-ses-send` (все семь версий), профиль `ind-ses-profile`, configuration set
+`ind-timecapsule-ses`, подписка и тема `ind-ses-events`, очередь `ind-ses-events-q`,
+identity отправителя. Проверено командами `list-email-identities`,
+`list-configuration-sets`, `list-topics`, `get-queue-url` — везде пусто.
+
+Отдельно проверено через Resource Groups Tagging API, что ресурсов с тегом
+`Lab=individual` не осталось: через час после удаления в списке ещё виден
+терминированный инстанс — это нормально, AWS убирает его из выдачи сам.
+
+Billing and Cost Management за 28–29 ноября: **$0,00** — вся практика уложилась
+в кредиты аккаунта. Расходы в Billing появляются с задержкой до 24 часов, поэтому
+итоговая цифра может обновиться на следующий день.
 
 Секретов в отчёте и репозитории нет: адреса и имена ресурсов берутся из переменных
 окружения, `.env` в `.gitignore`, ключей доступа в коде нет — скрипт работает
